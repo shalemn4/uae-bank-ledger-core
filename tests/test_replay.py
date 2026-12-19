@@ -38,6 +38,20 @@ class AssessmentReplayTests(unittest.TestCase):
         self.assertEqual(self._account(5, "ACC-002").closing_ledger_balance, Money.of("10.000", Currency.BHD))
         self.assertEqual(self._account(6, "ACC-002").closing_ledger_balance, Money.of("10.008", Currency.BHD))
 
+        # Historical available balance queries after Day 6 must reflect Auth-A's Day 2-3 hold.
+        self.assertEqual(
+            self.engine.active_holds_total("ACC-001", as_of_value_date=2),
+            Money.of("200.00", Currency.AED),
+        )
+        self.assertEqual(
+            self.engine.available_balance("ACC-001", as_of_value_date=2),
+            Money.of("25.00", Currency.AED),
+        )
+        self.assertEqual(
+            self.engine.available_balance("ACC-001", as_of_value_date=4),
+            Money.of("415.00", Currency.AED),
+        )
+
     def test_criterion_1_day_2_pre_fee_balance_at_end_of_day_5_is_minus_370(self) -> None:
         # Compute Day 2 balance excluding OVERDRAFT_FEE entries while E7 is active.
         pre_fee_entries = [

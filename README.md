@@ -17,7 +17,7 @@ Run the full six-day replay report:
 python run_replay.py
 ```
 
-Run the normal passing test suite (30 tests):
+Run the normal passing test suite (33 tests):
 
 ```bash
 python -m unittest discover -s tests -v

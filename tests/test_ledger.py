@@ -298,6 +298,105 @@ class LedgerRulesTests(unittest.TestCase):
         fees_after_day3 = [e for e in engine.entries if e.kind is EntryKind.OVERDRAFT_FEE]
         self.assertEqual([f.value_date for f in fees_after_day3], [1, 2, 3])
 
+    def test_release_authorization_enforces_monotonic_and_open_processing_day(self) -> None:
+        engine = _make_engine()
+        engine.apply_event(
+            LedgerEvent("E1", 2, 2, EventType.CREDIT, "ACC-001", Money.of("200.00", Currency.AED))
+        )
+        engine.apply_event(
+            LedgerEvent(
+                "E2",
+                2,
+                2,
+                EventType.AUTHORIZATION,
+                "ACC-001",
+                Money.of("50.00", Currency.AED),
+                auth_id="H1",
+            )
+        )
+        engine.apply_event(
+            LedgerEvent(
+                "E3",
+                2,
+                2,
+                EventType.AUTHORIZATION,
+                "ACC-001",
+                Money.of("40.00", Currency.AED),
+                auth_id="H2",
+            )
+        )
+        engine.close_day(2)
+
+        with self.assertRaises(ValueError):
+            engine.expire_authorization("H1", processing_day=1, value_date=1)
+        with self.assertRaises(ValueError):
+            engine.expire_authorization("H1", processing_day=2, value_date=2)
+        with self.assertRaises(ValueError):
+            engine.cancel_authorization("H2", processing_day=2, value_date=2)
+
+        expired = engine.expire_authorization("H1", processing_day=3, value_date=3)
+        self.assertEqual(expired.status, AuthorizationStatus.EXPIRED)
+        self.assertEqual(engine.active_holds_total("ACC-001"), Money.of("40.00", Currency.AED))
+
+        # Advancing to Day 3 must also block earlier processing_day=2 on H2.
+        with self.assertRaises(ValueError):
+            engine.cancel_authorization("H2", processing_day=2, value_date=2)
+        cancelled = engine.cancel_authorization("H2", processing_day=3, value_date=3)
+        self.assertEqual(cancelled.status, AuthorizationStatus.CANCELLED)
+
+    def test_historical_available_balance_uses_holds_as_of_value_date(self) -> None:
+        engine = _make_engine()
+        engine.apply_event(
+            LedgerEvent("E1", 1, 1, EventType.CREDIT, "ACC-001", Money.of("300.00", Currency.AED))
+        )
+        engine.apply_event(
+            LedgerEvent(
+                "E2",
+                2,
+                2,
+                EventType.AUTHORIZATION,
+                "ACC-001",
+                Money.of("120.00", Currency.AED),
+                auth_id="H1",
+            )
+        )
+        engine.apply_event(
+            LedgerEvent(
+                "E3",
+                3,
+                3,
+                EventType.AUTHORIZATION,
+                "ACC-001",
+                Money.of("80.00", Currency.AED),
+                auth_id="H2",
+            )
+        )
+        engine.apply_event(
+            LedgerEvent(
+                "E4",
+                4,
+                4,
+                EventType.SETTLEMENT,
+                "ACC-001",
+                Money.of("100.00", Currency.AED),
+                auth_id="H1",
+            )
+        )
+        engine.cancel_authorization("H2", processing_day=5, value_date=5)
+
+        self.assertEqual(engine.available_balance("ACC-001", as_of_value_date=1), Money.of("300.00", Currency.AED))
+        self.assertEqual(engine.active_holds_total("ACC-001", as_of_value_date=2), Money.of("120.00", Currency.AED))
+        self.assertEqual(engine.available_balance("ACC-001", as_of_value_date=2), Money.of("180.00", Currency.AED))
+        self.assertEqual(engine.active_holds_total("ACC-001", as_of_value_date=3), Money.of("200.00", Currency.AED))
+        self.assertEqual(engine.available_balance("ACC-001", as_of_value_date=3), Money.of("100.00", Currency.AED))
+        self.assertEqual(engine.active_holds_total("ACC-001", as_of_value_date=4), Money.of("80.00", Currency.AED))
+        self.assertEqual(engine.available_balance("ACC-001", as_of_value_date=4), Money.of("120.00", Currency.AED))
+        self.assertEqual(engine.active_holds_total("ACC-001", as_of_value_date=5), Money.zero(Currency.AED))
+        self.assertEqual(engine.available_balance("ACC-001"), Money.of("200.00", Currency.AED))
+
+    def test_unused_account_already_exists_error_code_removed(self) -> None:
+        self.assertNotIn("ACCOUNT_ALREADY_EXISTS", ErrorCode.__members__)
+
 
 if __name__ == "__main__":
     unittest.main()

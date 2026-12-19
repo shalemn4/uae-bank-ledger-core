@@ -157,12 +157,25 @@ class LedgerEngine:
             view for auth_id in seen if (view := self.authorization_view(auth_id)) is not None
         )
 
-    def active_holds_total(self, account_id: str) -> Money:
+    def active_holds_total(
+        self, account_id: str, *, as_of_value_date: int | None = None
+    ) -> Money:
         account = self._require_account(account_id)
+        latest_by_auth: dict[str, AuthorizationTransition] = {}
+        for transition in self._auth_transitions:
+            if transition.account_id != account_id:
+                continue
+            if (
+                as_of_value_date is not None
+                and transition.value_date > as_of_value_date
+            ):
+                continue
+            latest_by_auth[transition.auth_id] = transition
+
         total = Money.zero(account.currency)
-        for view in self.authorizations_for_account(account_id):
-            if view.status is AuthorizationStatus.ACTIVE:
-                total += view.hold_amount
+        for transition in latest_by_auth.values():
+            if transition.status is AuthorizationStatus.ACTIVE:
+                total += transition.hold_amount
         return total
 
     def available_balance(
@@ -170,7 +183,7 @@ class LedgerEngine:
     ) -> Money:
         return self.ledger_balance(
             account_id, as_of_value_date=as_of_value_date
-        ) - self.active_holds_total(account_id)
+        ) - self.active_holds_total(account_id, as_of_value_date=as_of_value_date)
 
     def compute_interest_schedule(
         self, account_id: str, *, through_day: int
@@ -533,10 +546,18 @@ class LedgerEngine:
             raise ValueError(
                 f"Cannot transition {auth_id!r} from {view.status.value} to {target_status.value}"
             )
+        if processing_day < 1 or processing_day < self._current_day:
+            raise ValueError(
+                f"Processing day {processing_day} is invalid "
+                f"(current day is {self._current_day})"
+            )
+        if processing_day in self._closed_days:
+            raise ValueError(f"Processing day {processing_day} is already closed")
         if value_date < 1 or value_date > processing_day:
             raise ValueError(
                 f"Value date Day {value_date} must be between Day 1 and Day {processing_day}"
             )
+        self._current_day = processing_day
         self._append_auth_transition(
             auth_id=view.auth_id,
             account_id=view.account_id,

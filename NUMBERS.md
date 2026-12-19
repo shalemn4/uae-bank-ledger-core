@@ -24,7 +24,7 @@ Every meaningful numeric constant, scale, and rounding choice in the implementat
 
 ### 2. Overdraft fee — `AED 25.00` (`2500` minor units)
 - **Why selected:** Fixed directly by Section 4 ("Overdraft fee: AED 25.00").
-- **Why half (`AED 12.50`) would be wrong:** Violates the non-negotiable specification directly. In this replay, halving the fee changes Day 2 post-fee balance (`-382.50` vs. `-395.00`), Day 3 (`+17.50` vs. `+5.00`), Day 4 (`-180.00` vs. `-192.50`), Day 5 (`-205.00` vs. `-180.00`), cumulative fees (`AED 37.50` vs. `AED 75.00`), Day 6 pre-interest balance (`AED 427.50` vs. `AED 390.00`), and Day 6 capitalized interest.
+- **Why half (`AED 12.50`) would be wrong:** Violates the non-negotiable specification directly. In this replay, halving the fee changes Day 2 post-fee balance (`-382.50` vs. `-395.00`), Day 3 (`+17.50` vs. `+5.00`), Day 4 (`-180.00` vs. `-205.00`), Day 5 (`-192.50` vs. `-230.00`), cumulative fees (`AED 37.50` vs. `AED 75.00`), Day 6 pre-interest balance (`AED 427.50` vs. `AED 390.00`), and Day 6 capitalized interest.
 
 ### 3. Daily interest rate — `Fraction(4, 10_000)` (`0.04%` per day)
 - **Why selected:** Exact rational representation of `0.04%` (`0.0004`) from Section 4, avoiding binary float error (`0.0004` is a repeating binary fraction in IEEE 754).
