@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Architecture &amp; Trade-offs</title>
+<style>
+  @page {
+    size: A4;
+    margin: 10.5mm 12.5mm 11mm 12.5mm;
+    @bottom-left {
+      content: "In-Memory Account Ledger Core — Step 2 Technical Review";
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 6.9pt;
+      color: #64748b;
+    }
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 6.9pt;
+      color: #64748b;
+    }
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+    font-size: 7.65pt;
+    line-height: 1.31;
+    color: #1e293b;
+    margin: 0;
+    padding: 0;
+  }
+
+  .doc-header {
+    border-bottom: 1.75pt solid #0f172a;
+    padding-bottom: 4.5pt;
+    margin-bottom: 6pt;
+  }
+
+  .doc-header h1 {
+    font-size: 16.5pt;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #0f172a;
+    margin: 0 0 1.5pt 0;
+  }
+
+  .doc-subtitle {
+    font-size: 8pt;
+    color: #475569;
+    margin: 0 0 4pt 0;
+  }
+
+  .meta-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 8pt;
+    font-size: 6.75pt;
+    color: #334155;
+    border-top: 0.6pt solid #cbd5e1;
+    padding-top: 2.5pt;
+  }
+
+  .meta-bar span strong {
+    color: #0f172a;
+    font-weight: 600;
+  }
+
+  h2 {
+    font-size: 10.6pt;
+    font-weight: 700;
+    color: #0f172a;
+    border-bottom: 0.9pt solid #94a3b8;
+    padding-bottom: 2pt;
+    margin: 6pt 0 4.5pt 0;
+    letter-spacing: -0.01em;
+  }
+
+  .section-tag {
+    display: inline-block;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 7.6pt;
+    font-weight: 700;
+    color: #ffffff;
+    background: #1e293b;
+    padding: 0.8pt 4pt;
+    margin-right: 4.5pt;
+    border-radius: 1.8pt;
+    vertical-align: 0.8pt;
+  }
+
+  h3 {
+    font-size: 8pt;
+    font-weight: 700;
+    color: #1e293b;
+    margin: 5pt 0 2pt 0;
+  }
+
+  p {
+    margin: 0 0 3.5pt 0;
+    text-align: left;
+  }
+
+  code {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 6.8pt;
+    background: #f1f5f9;
+    padding: 0.3pt 2pt;
+    border-radius: 1.5pt;
+    color: #0f172a;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 3.5pt 0 5pt 0;
+    font-size: 6.9pt;
+    line-height: 1.25;
+  }
+
+  th {
+    background: #f1f5f9;
+    color: #0f172a;
+    font-weight: 700;
+    text-align: left;
+    padding: 2.5pt 4pt;
+    border-top: 0.9pt solid #334155;
+    border-bottom: 0.65pt solid #475569;
+  }
+
+  td {
+    padding: 1.9pt 3.8pt;
+    border-bottom: 0.45pt solid #cbd5e1;
+    vertical-align: top;
+  }
+
+  tr:last-child td {
+    border-bottom: 0.75pt solid #64748b;
+  }
+
+  .num {
+    text-align: right;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 6.7pt;
+    white-space: nowrap;
+  }
+
+  .mono {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 6.55pt;
+  }
+
+  .status-yes {
+    color: #14532d;
+    font-weight: 600;
+  }
+
+  .status-partial {
+    color: #854d0e;
+    font-weight: 600;
+  }
+
+  .status-no {
+    color: #991b1b;
+    font-weight: 600;
+  }
+
+  .callout {
+    border-left: 2pt solid #334155;
+    background: #f8fafc;
+    padding: 4pt 6.5pt;
+    margin: 4.5pt 0 5pt 0;
+    font-size: 7.2pt;
+  }
+
+  .callout strong {
+    color: #0f172a;
+  }
+
+  .callout-control {
+    border-left: 2pt solid #0f172a;
+    background: #f1f5f9;
+    padding: 4.5pt 7pt;
+    margin: 4.5pt 0 5pt 0;
+    font-size: 7.2pt;
+    line-height: 1.3;
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8.5pt;
+    margin: 3pt 0 4.5pt 0;
+  }
+
+  .two-col h3 {
+    margin-top: 2.5pt;
+  }
+
+  .compact-list {
+    margin: 1.5pt 0 3.5pt 0;
+    padding-left: 11.5pt;
+  }
+
+  .compact-list li {
+    margin-bottom: 1.8pt;
+  }
+
+  .page-break {
+    page-break-before: always;
+    break-before: page;
+  }
+
+  .small-note {
+    font-size: 6.7pt;
+    color: #475569;
+    margin-top: 2pt;
+    line-height: 1.28;
+  }
+
+  .lead {
+    font-size: 7.5pt;
+    color: #334155;
+    margin-bottom: 4.5pt;
+    padding-bottom: 3.5pt;
+    border-bottom: 0.5pt solid #e2e8f0;
+  }
+
+  .state-diagram {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 6.6pt;
+    background: #f8fafc;
+    border: 0.65pt solid #cbd5e1;
+    padding: 4pt 6.5pt;
+    margin: 3.5pt 0 4.5pt 0;
+    line-height: 1.38;
+    white-space: pre;
+    color: #0f172a;
+  }
+
+  .table-tight td {
+    padding: 2pt 3.5pt;
+  }
+
+  .table-tight th {
+    padding: 2.3pt 3.5pt;
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== PAGE 1: SECTION A ==================== -->
+<div class="doc-header">
+  <h1>Architecture &amp; Trade-offs</h1>
+  <p class="doc-subtitle">Technical review of the implemented In-Memory Account Ledger Core (Python 3.14, stdlib only)</p>
+  <div class="meta-bar">
+    <span><strong>Baseline commit:</strong> <code>5d2a151</code> (<code>main</code>)</span>
+    <span><strong>Core modules:</strong> <code>money.py</code>, <code>events.py</code>, <code>engine.py</code>, <code>replay.py</code></span>
+    <span><strong>Tests:</strong> 33 passing, 1 intentional failure</span>
+    <span><strong>Replay:</strong> 10 events, 14 entries, 2 accounts, 6 days</span>
+  </div>
+</div>
+
+<p class="lead">
+  This review examines the actual Step 1 codebase—its in-memory lists, query scans, value-date evaluation, hold state machine, and deliberate omissions—without inventing features that are not implemented. In the six-day assessment (<code>ACC-001</code> in AED, <code>ACC-002</code> in BHD; <code>E1</code>–<code>E10</code>), the entire replay executes in milliseconds and keeps exact minor-unit arithmetic (<code>int</code> plus <code>fractions.Fraction</code>). Under sustained production growth, the design's linear scans and snapshot duplication become the dominant constraints.
+</p>
+
+<h2><span class="section-tag">A</span>Append-Only at Scale (100&times; Transaction Volume)</h2>
+
+<p>
+  <code>LedgerEngine</code> stores all historical state in flat, unbounded Python containers: <code>_events</code>, <code>_event_ids</code>, <code>_outcomes</code>, <code>_outcomes_by_event_id</code>, <code>_entries</code>, <code>_auth_transitions</code>, <code>_errors</code>, and <code>_snapshots</code> (<code>ledger/engine.py:63-74</code>). None are indexed by <code>account_id</code>, <code>auth_id</code>, <code>value_date</code>, or <code>source_event_id</code>, and nothing is ever compacted or archived.
+</p>
+
+<p>
+  Literally multiplying the 6-day assessment by 100 (1,000 events, ~1,400 entries, ~200 authorizations) would still run quickly in CPython. The meaningful engineering question is how those exact data structures behave at 100&times; sustained volume (e.g., tens or hundreds of thousands of entries and active/historical authorizations across many closed days on hot accounts).
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width:28%">Operation / Structure</th>
+      <th style="width:20%">Current Complexity</th>
+      <th style="width:52%">Observed Implementation Detail (<code>ledger/engine.py</code>)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>ledger_balance(acct, vd)</code></td>
+      <td class="mono">O(E)</td>
+      <td>Scans every entry in <code>_entries</code> across all accounts, skipping non-matching <code>account_id</code> and <code>value_date &gt; vd</code> (lines 118–129).</td>
+    </tr>
+    <tr>
+      <td><code>authorization_view(auth_id)</code></td>
+      <td class="mono">O(T)</td>
+      <td>Linear list comprehension over all <code>_auth_transitions</code> (lines 131–146). Called on duplicate-auth checks, settlements, and snapshots.</td>
+    </tr>
+    <tr>
+      <td><code>authorizations_for_account(acct)</code></td>
+      <td class="mono">O(T&middot;K + K&sup2;)</td>
+      <td>Uses <code>auth_id not in seen</code> on a Python <code>list</code> inside the <code>_auth_transitions</code> loop, then invokes <code>authorization_view(auth_id)</code> once per unique authorization (lines 148–158). <strong>First CPU bottleneck.</strong></td>
+    </tr>
+    <tr>
+      <td><code>active_holds_total(acct, vd)</code></td>
+      <td class="mono">O(T)</td>
+      <td>Single-pass dict fold over <code>_auth_transitions</code> (updated in <code>5d2a151</code>, lines 160–179). Linear, avoids nested lookup, still scans all accounts.</td>
+    </tr>
+    <tr>
+      <td><code>_apply_reversal(event)</code></td>
+      <td class="mono">O(E)</td>
+      <td>Scans all <code>_entries</code> matching <code>source_event_id == target_event_id</code> (lines 484–486), despite <code>_outcomes_by_event_id</code> already knowing <code>entry_ids</code>.</td>
+    </tr>
+    <tr>
+      <td><code>close_day(day)</code></td>
+      <td class="mono">O(D&middot;A&middot;E + A&middot;T&middot;K)</td>
+      <td>Sweeps <code>eval_day = 1..day</code> for every account calling <code>ledger_balance</code>, repeats <code>1..day</code> inside <code>compute_interest_schedule</code>, and builds <code>historical_closing_balances</code> plus <code>authorizations_for_account</code> (lines 576–685).</td>
+    </tr>
+    <tr>
+      <td><code>_snapshots</code> memory</td>
+      <td class="mono">O(D&middot;A&middot;(D + K))</td>
+      <td>Each <code>DaySnapshot</code> copies every account's full authorization list (including terminal <code>SETTLED</code>/<code>EXPIRED</code>/<code>CANCELLED</code> records), full <code>1..day</code> balance history, and full <code>1..day</code> <code>Fraction</code> interest schedule (lines 649–684).</td>
+    </tr>
+  </tbody>
+</table>
+<p class="small-note">Notation: <code>E</code> = total ledger entries, <code>T</code> = total auth transitions, <code>K</code> = unique auths on an account, <code>A</code> = accounts, <code>D</code> = days elapsed.</p>
+
+<div class="two-col">
+  <div>
+    <h3>What Breaks First</h3>
+    <p>
+      <strong>1. Authorization projection (CPU):</strong> <code>authorizations_for_account</code> degrades quadratically on accounts with heavy card activity. With 10,000 auths and 20,000 transitions on one account, a single <code>close_day</code> call performs ~2&times;10<sup>8</sup> Python loop iterations—far worse than the entry scan.
+    </p>
+    <p>
+      <strong>2. Snapshot retention (memory):</strong> Because <code>DaySnapshot</code> embeds growing history tuples and terminal authorizations on every close—even when <code>compute_interest_schedule</code> is only booked on Day 6—RAM grows quadratically with <code>D</code> and linearly with accumulated auths per snapshot.
+    </p>
+    <p>
+      <strong>3. Unbounded <code>close_day</code> rescanning:</strong> Re-evaluating Days <code>1..day</code> across all accounts turns a 365-day replay into a cubic job (<code>O(D&sup2;&middot;A&middot;E)</code>) even when zero backdated entries arrived.
+    </p>
+  </div>
+  <div>
+    <h3>Cheapest Structural Improvement</h3>
+    <p>
+      Do <strong>not</strong> introduce Kafka, CQRS microservices, or a distributed event store. Three local in-process changes eliminate the asymptotic cliffs while preserving append-only semantics:
+    </p>
+    <ol class="compact-list">
+      <li><strong>Secondary in-memory indexes:</strong> Add <code>_entries_by_account</code>, <code>_entries_by_event_id</code> (or direct <code>entry_id</code> lookup), <code>_transitions_by_auth</code>, and <code>_auth_ids_by_account: dict[str, set[str]]</code>. This drops <code>authorization_view</code> to <code>O(1)</code> amortized, <code>authorizations_for_account</code> to <code>O(K)</code>, <code>_apply_reversal</code> to <code>O(1)</code>, and <code>ledger_balance</code> to <code>O(E<sub>account</sub>)</code>.</li>
+      <li><strong>Per-account dirty watermark &amp; daily checkpoints:</strong> Cache <code>daily_closing[account_id][day]</code> and track <code>min_dirty_vd[account_id]</code> whenever an entry is appended. <code>close_day</code> sweeps only from <code>min_dirty_vd</code> forward (typically just <code>day</code> itself).</li>
+      <li><strong>Delta snapshots:</strong> Store day-scoped events, fees, and changed authorizations in <code>DaySnapshot</code> instead of duplicating complete historical tuples and <code>Fraction</code> schedules every day.</li>
+    </ol>
+  </div>
+</div>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width:28%">Dimension</th>
+      <th style="width:36%">Current Implementation (Verified)</th>
+      <th style="width:36%">Minimal Indexed Architecture (Hypothetical)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Auth lookup &amp; settlement check</td>
+      <td>Full scan of <code>_auth_transitions</code>; quadratic account view.</td>
+      <td><code>dict[auth_id, list[transition]]</code> + active-hold index (<code>O(1)</code>).</td>
+    </tr>
+    <tr>
+      <td>Balance &amp; fee evaluation</td>
+      <td>Full <code>_entries</code> scan per <code>(account, eval_day)</code> on every close.</td>
+      <td>Account-scoped checkpoints invalidated only from <code>min_dirty_vd</code>.</td>
+    </tr>
+    <tr>
+      <td>Unbounded state growth</td>
+      <td>All lists, <code>_event_ids</code>, <code>_assessed_fee_keys</code>, and <code>_snapshots</code> live in RAM.</td>
+      <td>Rolling in-memory hot window backed by indexed storage + periodic snapshots.</td>
+    </tr>
+    <tr>
+      <td>Reversal lookup (<code>E9 &rarr; E7</code>)</td>
+      <td>Scans all <code>_entries</code> comparing <code>source_event_id</code>.</td>
+      <td>Uses <code>_entries_by_id[eid]</code> via <code>target_outcome.entry_ids</code> (<code>O(m)</code> entries).</td>
+    </tr>
+  </tbody>
+</table>
+
+<p class="small-note">
+  <strong>Note on determinism:</strong> Adding secondary indexes and dirty-day watermarks does not alter append-only immutability or event-order determinism as long as indexes are derived strictly from committed immutable records and rebuilt identically on replay.
+</p>
+
+<!-- ==================== PAGE 2: SECTION B ==================== -->
+<div class="page-break"></div>
+
+<h2><span class="section-tag">B</span>Value-Dated Entries in Production (UAE-Licensed Bank Context)</h2>
+
+<p>
+  <code>LedgerEngine</code> explicitly separates <code>processing_day</code> (when an event is ingested, advancing monotonically and rejecting closed days) from <code>value_date</code> (when the entry takes financial effect, constrained to <code>1 &le; value_date &le; processing_day</code>). In a real bank, this bitemporal split is unavoidable because card clearing, cheque returns, correspondent banking adjustments, and operational error corrections regularly arrive after their effective date.
+</p>
+
+<p>
+  The six-day replay makes the operational consequence concrete. Asking &ldquo;what was <code>ACC-001</code>'s Day 2 closing balance?&rdquo; yields three different, equally truthful answers depending on <em>when</em> the question is asked:
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width:19%">As Known At</th>
+      <th style="width:16%">Triggering Event</th>
+      <th class="num" style="width:13%">Day 2 Bal</th>
+      <th class="num" style="width:13%">Day 3 Bal</th>
+      <th class="num" style="width:13%">Day 4 Bal</th>
+      <th class="num" style="width:13%">Day 5 Bal</th>
+      <th class="num" style="width:13%">Day 6 Bal</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>End of Day 4</td>
+      <td><code>E1</code>–<code>E5</code> (<code>E6</code> rejected)</td>
+      <td class="num">250.00</td>
+      <td class="num">650.00</td>
+      <td class="num">465.00</td>
+      <td class="num">&mdash;</td>
+      <td class="num">&mdash;</td>
+    </tr>
+    <tr>
+      <td>Day 5 (pre-fees)</td>
+      <td><code>E7</code> (<code>AED -620, vd=D2</code>)</td>
+      <td class="num">-370.00</td>
+      <td class="num">30.00</td>
+      <td class="num">-155.00</td>
+      <td class="num">-155.00</td>
+      <td class="num">&mdash;</td>
+    </tr>
+    <tr>
+      <td>End of Day 5 (post-fees)</td>
+      <td><code>L0009–L0011</code> (3&times;25)</td>
+      <td class="num">-395.00</td>
+      <td class="num">5.00</td>
+      <td class="num">-205.00</td>
+      <td class="num">-230.00</td>
+      <td class="num">&mdash;</td>
+    </tr>
+    <tr>
+      <td>End of Day 6 (final)</td>
+      <td><code>E9</code> (<code>+620, vd=D2</code>), <code>L0013</code></td>
+      <td class="num">225.00</td>
+      <td class="num">625.00</td>
+      <td class="num">415.00</td>
+      <td class="num">390.00</td>
+      <td class="num">390.92</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Operational Implications</h3>
+
+<div class="two-col">
+  <div>
+    <h3>Reconciliation</h3>
+    <p>
+      External clearing and nostro statements settle on value dates that lag posting dates (as with <code>E7</code> arriving Day 5 for Day 2). Reconciliation must match across <em>both</em> posting-date trial balances (for daily cut-off integrity) and value-date subledgers (for interbank claims). Without both views, a backdated debit looks like a permanent break on Day 5 and an unexplained restatement on Day 2.
+    </p>
+    <h3>Auditability</h3>
+    <p>
+      Append-only storage preserves <code>L0005</code> (<code>E7</code>) alongside <code>L0012</code> (<code>E9</code>) and <code>L0009–L0011</code> (fees), so an auditor can reconstruct every decision as it happened. However, the current code uses bare integers for dates and lacks UTC wall-clock timestamps, actor/system identity, approving user IDs, and structured reason codes—all necessary for an auditable bank trail.
+    </p>
+    <h3>Financial Reporting</h3>
+    <p>
+      If Day 2 had already been closed and posted to the general ledger (GL), accepting <code>E7</code> and <code>E9</code> with <code>value_date = Day 2</code> silently alters a previously reported balance. Production finance teams generally distinguish <em>back-valued operational postings</em> (booked in the current open GL period with an effective value date for interest/fees) from reopening closed statutory accounting periods.
+    </p>
+    <h3>Historical Balance Reconstruction</h3>
+    <p>
+      <code>ledger_balance(acct, as_of_value_date)</code> and the corrected <code>available_balance(acct, as_of_value_date)</code> reconstruct value-date state as of <em>now</em>, not as of a prior <code>processing_day</code>. Answering &ldquo;what did the system believe Day 2's balance was at end of Day 5?&rdquo; currently requires inspecting <code>DaySnapshot</code> or filtering <code>_entries</code> manually—as <code>test_criterion_1</code> in <code>tests/test_replay.py</code> already has to do.
+    </p>
+  </div>
+  <div>
+    <h3>Retroactive Overdraft Fee Assessments</h3>
+    <p>
+      <code>E7</code> illustrates cascading fee risk: a single backdated debit triggers three <code>AED 25.00</code> fees (<code>L0009</code> vd D2, <code>L0010</code> vd D4, <code>L0011</code> vd D5 = <code>AED 75.00</code>), with Day 3 narrowly escaping at <code>+5.00</code>. In retail banking, surprising a customer with retroactive fees caused by a late-arriving item (or worse, a bank error like <code>E7</code>) creates complaint, reputational, and remediation exposure unless paired with grace rules and notification workflows.
+    </p>
+    <h3>Interest Calculations</h3>
+    <p>
+      Because <code>compute_interest_schedule</code> executes only at Day 6 close using restated balances, Days 1–5 have no booked accrual entries. In production, daily interest is accrued continuously to a GL liability account; backdated entries like <code>E7</code>/<code>E9</code> must produce explicit <em>interest-adjustment</em> delta entries rather than mutating prior-month accrual totals. Note also that under <code>E9</code> keeping fees, <code>ACC-001</code> earns <code>AED 0.92</code> (<code>0.9180</code> exact) versus <code>AED 1.02</code> (<code>1.0180</code> exact) without fees.
+    </p>
+    <h3>Operational Corrections</h3>
+    <p>
+      <code>E9</code> reverses <code>E7</code> alone, leaving the customer permanently out <code>AED 75.00</code> in overdraft fees and <code>AED 0.10</code> in interest (documented in <code>intentional_failures/test_fee_waiver_limitation.py</code>). Production operations require a linked compensating workflow (explicit <code>FEE_REVERSAL</code> credits and interest adjustment entries referencing <code>E9</code>), never deletion of <code>L0009–L0011</code>.
+    </p>
+    <h3>Financial Control &amp; Authorization</h3>
+    <p>
+      Today any caller can pass any <code>value_date</code> back to Day 1 or reverse any accepted <code>CREDIT</code>/<code>DEBIT</code> once with zero caller identity, approval gate, or monetary threshold. Likewise, <code>E8</code> (<code>Auth-B</code>) was declined irreversibly on Day 5 because <code>E7</code> was active—highlighting how bad backdated postings cause real-time customer disruption.
+    </p>
+  </div>
+</div>
+
+<div class="callout-control">
+  <strong>Additional Control Required Before Production: Closed-Period Backdate Guard with Maker-Checker Override</strong><br>
+  <strong>Risk addressed:</strong> Unrestricted backdating allows late, erroneous, or unauthorized entries (similar to <code>E7</code> or a mis-dated <code>E9</code>) to silently alter closed-period balances, trigger unexpected retroactive overdraft fee cascades, distort interest bases, and enable window dressing or post-close manipulation.<br>
+  <strong>How it would work:</strong>
+  (1) Introduce a <code>hard_close_value_date</code> watermark separate from the open <code>processing_day</code>.
+  (2) Standard ingestion paths reject entries with <code>value_date &le; hard_close_value_date</code> (returning a structured error) or book them on the current open business date while storing <code>requested_value_date</code> for adjustment review.
+  (3) Exceptions require a signed, single-use override reference linked to a dual-approved maker-checker ticket (<code>preparer_id &ne; approver_id</code>), a mandatory structured <code>reason_code</code>, a maximum lookback window, and a value threshold.
+  (4) Resulting retroactive fee assessments and interest deltas are staged in a reviewable adjustment queue before debiting or crediting customer accounts—preserving full append-only auditability.
+</div>
+
+<p class="small-note">
+  <strong>Regulatory scope note:</strong> This document deliberately does <em>not</em> cite specific Central Bank of the UAE (CBUAE) circulars, reporting deadlines, or statutory fee caps, because those legal obligations have not been verified against current regulatory texts here. The controls above (bitemporal audit trails, period locks, maker-checker approval, fee-waiver review, and consumer-impact visibility) are prudent financial-engineering safeguards; exact statutory obligations (e.g., record retention length, customer fee-disclosure rules, or Sharia/conventional product separation) must be confirmed with the bank's Compliance, Finance, and Risk teams before deployment.
+</p>
+
+<!-- ==================== PAGE 3: SECTION C ==================== -->
+<div class="page-break"></div>
+
+<h2><span class="section-tag">C</span>Authorization Lifecycle</h2>
+
+<p>
+  In the current implementation, authorization state is <strong>not mutated in place</strong>. Each approved hold appends an <code>AuthorizationTransition</code> record to <code>_auth_transitions</code>, and <code>authorization_view(auth_id)</code> projects the latest transition (<code>ledger/engine.py:131-146</code>). A rejected request like <code>E8</code> (<code>Auth-B</code>) appends an <code>EventError</code> and <code>EventOutcome(REJECTED)</code> but no transition—so <code>Auth-B</code> never enters the hold ledger.
+</p>
+
+<div class="state-diagram">Current implemented state machine (ledger/events.py:28-32, ledger/engine.py:336-572):
+
+  [AUTHORIZATION accepted] --&gt; ACTIVE --+-- [SETTLEMENT: 0 &lt; amt &lt;= hold] --&gt; SETTLED    (debits amt; releases full hold)
+                                        +-- [expire_authorization()]      --&gt; EXPIRED    (no ledger entry; releases hold)
+                                        +-- [cancel_authorization()]      --&gt; CANCELLED  (no ledger entry; releases hold)
+
+  Terminal states (SETTLED, EXPIRED, CANCELLED) cannot transition further.
+  No EventType exists for EXPIRY, CANCELLATION, RELEASE, AUTH_REVERSAL, or TIMEOUT.
+  _apply_reversal() rejects AUTHORIZATION and SETTLEMENT targets (TARGET_NOT_REVERSIBLE).</div>
+
+<h3>Termination &amp; Non-Matching Settlement Scenarios</h3>
+
+<table class="table-tight">
+  <thead>
+    <tr>
+      <th style="width:14%">Scenario</th>
+      <th style="width:21%">Real-World Situation</th>
+      <th style="width:21%">Expected Ledger Behavior &amp; Hold Effect</th>
+      <th style="width:18%">New Immutable Record Required?</th>
+      <th style="width:26%">Current Support &amp; Gap</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Expiration</strong></td>
+      <td>Merchant never captures within the card-scheme window (e.g., abandoned hold or delayed order).</td>
+      <td>Transition to <code>EXPIRED</code>; release full hold; zero ledger entry; available balance rises.</td>
+      <td>Yes: <code>EXPIRED</code> transition (referencing expiry trigger/day).</td>
+      <td><span class="status-partial">Partial.</span> <code>expire_authorization()</code> exists with day checks (<code>5d2a151</code>); <strong>no</strong> TTL policy, scheduler, or <code>EventType</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Cancellation / Void</strong></td>
+      <td>Merchant or customer cancels an order before clearing (e.g., hotel booking cancelled).</td>
+      <td>Transition to <code>CANCELLED</code>; release full hold; zero ledger entry; available balance rises.</td>
+      <td>Yes: <code>CANCELLED</code> transition (with cancellation source &amp; reason).</td>
+      <td><span class="status-partial">Partial.</span> <code>cancel_authorization()</code> exists; <strong>no</strong> <code>EventType</code>, reason code, or merchant reference.</td>
+    </tr>
+    <tr>
+      <td><strong>Authorization Reversal</strong></td>
+      <td>Issuer/acquirer sends full or partial reversal before settlement (e.g., ATM partial dispense, ISO 8583 <code>0400/0420</code>).</td>
+      <td>Full: release hold. Partial: reduce remaining hold to revised amount. Zero ledger entry.</td>
+      <td>Yes: reversal transition referencing original <code>auth_id</code> and delta.</td>
+      <td><span class="status-no">Not supported.</span> <code>_apply_reversal</code> rejects non-<code>CREDIT</code>/<code>DEBIT</code> targets (<code>TARGET_NOT_REVERSIBLE</code>); no partial hold reduction.</td>
+    </tr>
+    <tr>
+      <td><strong>Partial Settlement</strong></td>
+      <td>Final capture is lower than pre-auth hold (<code>E3</code> holds <code>200.00</code>; <code>E5</code> settles <code>185.00</code> for <code>Auth-A</code>).</td>
+      <td>Single capture: debit <code>185.00</code>, release full <code>200.00</code> hold (<code>15.00</code> freed). Multi-capture: keep <code>15.00</code> active.</td>
+      <td>Yes: <code>SETTLED</code> transition (<code>settled_amount</code>) + <code>DEBIT</code> entry (or remaining-hold transition).</td>
+      <td><span class="status-partial">Single-capture only.</span> <code>E5</code> passes (<code>Auth-A</code> settled at <code>185.00</code>, <code>15.00</code> freed). <strong>No</strong> multi-capture or partial-remaining hold state.</td>
+    </tr>
+    <tr>
+      <td><strong>Full Release</strong></td>
+      <td>Ops or merchant explicitly releases a deposit/pre-auth hold with no purchase (e.g., car rental return).</td>
+      <td>Release full hold immediately; zero ledger entry; retain audit link to release request.</td>
+      <td>Yes: explicit release transition with actor &amp; reason code.</td>
+      <td><span class="status-partial">Indirect only.</span> Must reuse <code>cancel_authorization()</code> or <code>expire_authorization()</code>; no distinct <code>RELEASED</code> status or reason enum.</td>
+    </tr>
+    <tr>
+      <td><strong>Failed Settlement</strong></td>
+      <td>(a) Unknown <code>auth_id</code> (<code>E6</code>/<code>Auth-Z</code>); (b) over-hold capture; (c) wrong account; (d) already terminal hold.</td>
+      <td>Reject invalid settlement, log observable error, leave existing valid holds intact, debit zero (unless scheme force-post applies).</td>
+      <td>Yes: immutable <code>EventError</code> + <code>EventOutcome(REJECTED)</code>; no hold change.</td>
+      <td><span class="status-yes">Supported (strict mode).</span> All four cases return typed <code>ErrorCode</code>s. <strong>Gap:</strong> no suspense / force-post workflow for legitimate late clearings.</td>
+    </tr>
+    <tr>
+      <td><strong>Authorization Timeout</strong></td>
+      <td>Network/issuer link times out before terminal confirmation; acquirer issues stand-in reversal or retry.</td>
+      <td>Release or prevent orphaned hold; deduplicate retries via idempotency key; never double-hold.</td>
+      <td>Yes: timeout/auto-reversal transition linked to correlation key.</td>
+      <td><span class="status-no">Not supported.</span> No timeout status, correlation ID, TTL auto-release, or stand-in processing logic exists.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Additional Production Gaps Observed in the Current Code</h3>
+
+<ul class="compact-list">
+  <li><strong>No post-settlement reversal or chargeback path:</strong> Because <code>E5</code> books <code>EntryKind.DEBIT</code> under <code>EventType.SETTLEMENT</code>, <code>_apply_reversal</code> refuses to reverse it (<code>engine.py:471</code> checks <code>event_type in (CREDIT, DEBIT)</code>). A settled card dispute/refund/chargeback requires a distinct linked reversal/credit flow that preserves the original settlement record.</li>
+  <li><strong>No over-capture tolerance or incremental authorizations:</strong> <code>_apply_settlement</code> hard-rejects any <code>amount &gt; view.hold_amount</code> (<code>SETTLEMENT_EXCEEDS_HOLD</code>, lines 412–418). Restaurants (tips), hotels (extended stays), and FX settlements commonly exceed the initial hold within scheme-defined limits or send incremental auth updates.</li>
+  <li><strong>No rejected-request history on <code>authorizations_for_account</code>:</strong> Declined attempts like <code>E8</code> (<code>Auth-B</code>) are recorded in <code>_events</code>, <code>_outcomes</code>, and <code>_errors</code>, not in <code>_auth_transitions</code>. That cleanly prevents declined holds from affecting available balance, but fraud/support screens querying an authorization timeline must join both streams.</li>
+  <li><strong><code>available_balance</code> vs. processing-time vs. value-date semantics:</strong> Commit <code>5d2a151</code> fixed <code>active_holds_total</code> to filter by <code>transition.value_date &lt;= as_of_value_date</code>, making historical queries consistent for <code>Auth-A</code> (Day 2: <code>AED 25.00</code> available; Day 4: <code>AED 415.00</code>). However, if an authorization were ever backdated across a closed period or released with a backdated <code>value_date</code>, historical holds could diverge from what was actually authorized in real time—reinforcing why production must distinguish <em>event-time</em> decisions from <em>value-date</em> accounting.</li>
+</ul>
+
+<div class="callout">
+  <strong>Assessment Check — Actual Behavior of <code>Auth-A</code>, <code>Auth-Z</code>, and <code>Auth-B</code>:</strong>
+  <code>Auth-A</code> transitions <code>ACTIVE</code> (D2, <code>AED 200.00</code>) &rarr; <code>SETTLED</code> (D4, <code>AED 185.00</code>), releasing <code>AED 15.00</code>.
+  <code>Auth-Z</code> (<code>E6</code>, D4, <code>AED 180.00</code>) is rejected with <code>UNKNOWN_AUTHORIZATION</code>; zero funds leave <code>ACC-001</code>.
+  <code>Auth-B</code> (<code>E8</code>, D5, <code>AED 90.00</code>) is rejected with <code>INSUFFICIENT_AVAILABLE_BALANCE</code> (<code>AED -155.00 &rarr; -245.00</code>); no hold record is created.
+</div>
+
+<!-- ==================== PAGE 4: SECTION D ==================== -->
+<div class="page-break"></div>
+
+<h2><span class="section-tag">D</span>What Was Cut and Why</h2>
+
+<p>
+  Every omission below reflects an actual boundary visible in the repository rather than a hypothetical checklist. The core design optimizes for correctness, exact arithmetic, readability, and deterministic replay inside a zero-dependency six-day assessment—at the cost of production infrastructure and banking policy workflows explicitly outside scope.
+</p>
+
+<table class="table-tight">
+  <thead>
+    <tr>
+      <th style="width:19%">Deliberate Omission / Simplification</th>
+      <th style="width:24%">Why Reasonable for This Assessment</th>
+      <th style="width:28%">Production Risk Introduced</th>
+      <th style="width:29%">Required Change Before Deployment</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>No persistent storage</strong><br><span class="mono">RAM lists/dicts only</span></td>
+      <td>Explicit scope restriction (&ldquo;no persistence, no database&rdquo;). Keeps the engine self-contained and instantly runnable.</td>
+      <td>Total data loss on process crash/restart; memory ceiling bounded by host RAM; zero backup/recovery or durable audit archive.</td>
+      <td>Append-only relational/WAL store with durable commits, schema constraints, immutable triggers/permissions, and point-in-time recovery.</td>
+    </tr>
+    <tr>
+      <td><strong>No concurrency control or distributed transactions</strong><br><span class="mono">single-threaded</span></td>
+      <td>Replay processes <code>E1</code>–<code>E10</code> sequentially in one process; locks or 2PC add complexity without improving correctness here.</td>
+      <td>Race conditions under parallel requests (double-spend on concurrent auths/debits), duplicate sequence IDs, and partial cross-service updates.</td>
+      <td>Per-account serialized execution or optimistic/pessimistic DB locking, idempotency keys persisted atomically, and transactional outbox for downstream events.</td>
+    </tr>
+    <tr>
+      <td><strong>Single-sided entries (no double-entry GL)</strong><br><span class="mono">LedgerEntry per acct</span></td>
+      <td>Assessment tracks two customer accounts (<code>ACC-001</code>, <code>ACC-002</code>) with no chart of accounts, counterparty accounts, or fee/interest GL income/expense specs.</td>
+      <td>No trial-balance invariant (<code>&Sigma;debits = &Sigma;credits</code>); fees (<code>L0009–L0011</code>) and interest (<code>L0013–L0014</code>) have no offsetting bank P&amp;L/suspense legs; silently loses conservation across books.</td>
+      <td>Balanced double-entry journal postings linking every customer entry to an offsetting GL/nostro/fee-income/interest-expense account with enforced zero-sum constraint.</td>
+    </tr>
+    <tr>
+      <td><strong>No automatic fee-waiver workflow</strong><br><span class="mono">E9 leaves AED 75 fees</span></td>
+      <td>Spec defines <code>E9</code> as reversing <code>E7</code> only and states no automatic fee-waiver rule. Guessing one hides an unrequested commercial policy.</td>
+      <td>Customers remain charged overdraft fees (<code>AED 75.00</code>) and lose interest (<code>AED 0.10</code>) caused solely by a later-reversed/erroneous debit (exposed by <code>test_fee_waiver_limitation.py</code>).</td>
+      <td>Explicit fee-waiver/re-rating workflow appending maker-checker-approved <code>FEE_REVERSAL</code> and interest-delta credit entries linked to the reversing event.</td>
+    </tr>
+    <tr>
+      <td><strong>No auth expiry scheduler / TTL policy</strong><br><span class="mono">manual expire/cancel</span></td>
+      <td>Spec gives no expiry window (e.g., 7 days); inventing an arbitrary TTL constant would violate <code>NUMBERS.md</code> discipline.</td>
+      <td>Forgotten or uncaptured holds remain <code>ACTIVE</code> indefinitely, trapping customer funds and generating avoidable support escalations.</td>
+      <td>Configurable product/MCC hold TTLs, scheduled expiry job emitting immutable <code>EXPIRED</code> events, and scheme-aligned renewal rules.</td>
+    </tr>
+    <tr>
+      <td><strong>Strict rejection of unmatched settlements</strong><br><span class="mono">E6/Auth-Z rejected</span></td>
+      <td>No force-post rule appears in the spec; Section 9 explicitly requires validating settlement references and rejecting invalid events.</td>
+      <td>In real card acquiring, legitimately cleared transactions (offline tap, expired hold, delayed capture) can fail settlement reconciliation and violate scheme settlement obligations.</td>
+      <td>Separate unmatched-clearing suspense queue and policy-driven force-post path with reconciliation alerts and dispute/chargeback workflows.</td>
+    </tr>
+    <tr>
+      <td><strong>Minimal operational controls &amp; identity</strong><br><span class="mono">integer days, no RBAC</span></td>
+      <td>Scope excludes UI, web layer, and ops tooling; integer days (<code>1..6</code>) keep value-date logic transparent and easy to audit.</td>
+      <td>No UTC timestamps, actor/approver identity, RBAC, closed-period backdate guard, statement export, automated recon, or BHD overdraft schedule.</td>
+      <td>Real ISO-8601 UTC timestamps + bank business-date calendar, IAM/RBAC, maker-checker controls, closed-period locks, and automated GL/nostro recon pipelines.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>What Was Deliberately <em>Not</em> Cut</h3>
+<p>
+  Even inside a minimal six-day exercise, four invariants were kept non-negotiable because cutting them would invalidate financial correctness rather than just deferring infrastructure:
+</p>
+<ul class="compact-list">
+  <li><strong>Exact arithmetic:</strong> <code>Money</code> stores integer minor units (<code>AED: 2</code>, <code>BHD: 3</code>) and rejects binary <code>float</code>/<code>bool</code>. <code>E10</code> conserves strictly <code>BHD 10.000</code> (<code>3.334 + 3.333 + 3.333</code>), and <code>ACC-001</code> interest uses exact <code>Fraction</code> arithmetic with largest-remainder allocation (<code>AED 0.92</code> vs. naive <code>0.93</code>).</li>
+  <li><strong>Append-only records:</strong> Frozen dataclasses across events, entries, transitions, outcomes, errors, and snapshots ensure <code>E7</code>, <code>E9</code>, and fees remain intact.</li>
+  <li><strong>Explicit hold vs. ledger separation:</strong> <code>available = ledger - active_holds</code> prevents holds from altering interest/fee bases while blocking over-commitment (<code>Auth-B</code> declined).</li>
+  <li><strong>Observable, typed error recording:</strong> Invalid events (<code>E6</code>, <code>E8</code>) never silently drop or mutate balances; every rejection produces a typed <code>ErrorCode</code> and explanation.</li>
+</ul>
+
+<h3>Minimal Path Toward Production Readiness</h3>
+<p>
+  If this core were carried forward beyond the assessment, the highest-leverage build order—before adding any web API or product features—is:
+  (1) <strong>durable append-only double-entry persistence</strong> with per-account locking and idempotency keys;
+  (2) <strong>secondary indexes + dirty value-date checkpoints</strong> to eliminate the quadratic auth scan and full-history close sweeps;
+  (3) <strong>closed-period backdate guard with maker-checker override</strong>, UTC timestamps, and structured reason codes; and
+  (4) <strong>policy modules</strong> for automated fee-waiver/interest-adjustment compensating entries, hold TTL expiry, and card-clearing suspense handling.
+</p>
+
+<div class="callout">
+  <strong>Cross-references in repository:</strong>
+  Full replay output via <code>python run_replay.py</code> &middot;
+  Normal suite (33 tests): <code>python -m unittest discover -s tests -v</code> &middot;
+  Fee-waiver limitation artifact: <code>intentional_failures/test_fee_waiver_limitation.py</code> &middot;
+  Supporting documents: <code>NUMBERS.md</code>, <code>AMBIGUITIES.md</code>, <code>REJECTED.md</code>, <code>README.md</code>, <code>WORKLOG.md</code>.
+</div>
+
+</body>
+</html>
